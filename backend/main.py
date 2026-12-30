@@ -112,14 +112,19 @@ create_database()
 # LOAD CNN MODEL
 # --------------------------------
 
-@app.on_event("startup")
-def load_cnn_model():
+def get_cnn_model():
     global model
 
-    if not MODEL_PATH.exists():
-        raise RuntimeError(f"Model not found: {MODEL_PATH}")
+    if model is None:
+        if not MODEL_PATH.exists():
+            raise RuntimeError(f"Model not found: {MODEL_PATH}")
 
-    model = tf.keras.models.load_model(MODEL_PATH)
+        model = tf.keras.models.load_model(
+            MODEL_PATH,
+            compile=False
+        )
+
+    return model
 
 # --------------------------------
 # IMAGE PREPROCESSING
@@ -148,11 +153,13 @@ def preprocess_image(image):
 @app.post("/predict")
 async def predict_disease(file: UploadFile = File(...)):
 
-    if model is None:
-        raise HTTPException(
-            status_code=503,
-            detail="CNN model is not loaded"
-        )
+    try:
+    current_model = get_cnn_model()
+except Exception:
+    raise HTTPException(
+        status_code=503,
+        detail="CNN model could not be loaded"
+    )
 
     allowed_extensions = {".jpg", ".jpeg", ".png"}
 
@@ -183,10 +190,10 @@ async def predict_disease(file: UploadFile = File(...)):
             detail="Invalid image file"
         )
 
-    predictions = model.predict(
-        processed_image,
-        verbose=0
-    )
+   predictions = current_model.predict(
+    processed_image,
+    verbose=0
+)
 
     probabilities = predictions[0]
 
